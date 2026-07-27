@@ -330,6 +330,80 @@
       }
     },
     {
+      "id": "pipedrive.list_leads",
+      "title": "List Pipedrive Leads Inbox leads",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "limit": {
+          "type": "number",
+          "required": false
+        },
+        "start": {
+          "type": "number",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        },
+        "person_id": {
+          "type": "number",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "filter_id": {
+          "type": "number",
+          "required": false
+        },
+        "updated_since": {
+          "type": "string",
+          "required": false
+        },
+        "sort": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "count": "number",
+        "leads": "array",
+        "next_start": "number",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.get_lead",
+      "title": "Get a Pipedrive lead",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "lead_id": {
+          "type": "string",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "lead": "object",
+        "attempts": "number"
+      }
+    },
+    {
       "id": "pipedrive.get_deal",
       "title": "Get a Pipedrive deal",
       "provider": "pipedrive",

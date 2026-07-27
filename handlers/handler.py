@@ -636,6 +636,103 @@ def pipedrive_list_organization_fields(inputs, stamp):
     )
 
 
+
+def _nonnegative_int(value, field, default=0):
+    if value in (None, ""):
+        return default
+    if isinstance(value, bool):
+        raise PipedriveError(f"{field} must be a non-negative integer")
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise PipedriveError(f"{field} must be a non-negative integer")
+    if number < 0 or float(value) != number:
+        raise PipedriveError(f"{field} must be a non-negative integer")
+    return number
+
+
+def _lead_uuid(value):
+    text = _clean_text(value, "lead_id", 36)
+    if not re.fullmatch(
+        r"[0-9a-fA-F]{8}-"
+        r"[0-9a-fA-F]{4}-"
+        r"[0-9a-fA-F]{4}-"
+        r"[0-9a-fA-F]{4}-"
+        r"[0-9a-fA-F]{12}",
+        text,
+    ):
+        raise PipedriveError("lead_id must be a valid UUID")
+    return text.lower()
+
+
+def _next_start(payload):
+    additional = payload.get("additional_data")
+    if not isinstance(additional, dict):
+        return None
+    pagination = additional.get("pagination")
+    if not isinstance(pagination, dict):
+        return None
+    return pagination.get("next_start")
+
+
+def pipedrive_list_leads(inputs, stamp):
+    params = {
+        "limit": _limit(inputs.get("limit"), default=100, maximum=500),
+        "start": _nonnegative_int(inputs.get("start"), "start"),
+        "owner_id": _positive_id(inputs.get("owner_id"), "owner_id"),
+        "person_id": _positive_id(inputs.get("person_id"), "person_id"),
+        "organization_id": _positive_id(
+            inputs.get("organization_id"),
+            "organization_id",
+        ),
+        "filter_id": _positive_id(inputs.get("filter_id"), "filter_id"),
+        "updated_since": (
+            _rfc3339(inputs.get("updated_since"), "updated_since")
+            if inputs.get("updated_since")
+            else None
+        ),
+        "sort": (
+            _clean_text(inputs.get("sort"), "sort", 100)
+            if inputs.get("sort")
+            else None
+        ),
+    }
+
+    payload, _, attempts = _request("GET", 1, "/leads", params)
+    leads = [
+        dict(item)
+        for item in _items(payload)
+        if isinstance(item, dict)
+    ]
+
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": "list_leads",
+        "count": len(leads),
+        "leads": leads,
+        "next_start": _next_start(payload),
+        "attempts": attempts,
+    }, None
+
+
+def pipedrive_get_lead(inputs, stamp):
+    lead_id = _lead_uuid(inputs.get("lead_id"))
+    payload, _, attempts = _request("GET", 1, f"/leads/{lead_id}")
+    lead = _data(payload)
+
+    if not isinstance(lead, dict):
+        raise PipedriveError("Pipedrive returned no lead data")
+
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": "get_lead",
+        "lead": dict(lead),
+        "attempts": attempts,
+    }, None
+
+
 def pipedrive_get_deal(inputs, stamp):
     deal_id = _positive_id(inputs.get("deal_id"), "deal_id")
     payload, _, attempts = _request("GET", 2, f"/deals/{deal_id}")

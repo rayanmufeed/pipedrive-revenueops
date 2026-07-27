@@ -61,11 +61,11 @@ def http_error(code, payload, headers=None):
 
 
 class ModuleShapeTests(unittest.TestCase):
-    def test_manifest_has_fifteen_real_commands(self):
+    def test_manifest_has_seventeen_real_commands(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         commands = manifest["commands"]
-        self.assertEqual(15, len(commands))
-        self.assertEqual(15, len({command["id"] for command in commands}))
+        self.assertEqual(17, len(commands))
+        self.assertEqual(17, len({command["id"] for command in commands}))
         self.assertEqual(
             {"read", "write_requires_approval"},
             {command["mode"] for command in commands},
@@ -321,6 +321,141 @@ class FieldDiscoveryTests(unittest.TestCase):
             "organizationFields",
             "list_organization_fields",
         )
+
+
+
+
+class LeadsInboxReadTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handler()
+
+    def test_list_leads_returns_items_filters_and_next_start(self):
+        seen = {}
+
+        def fake_open(request, timeout):
+            seen["method"] = request.get_method()
+            seen["url"] = request.full_url
+
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": [
+                        {
+                            "id": "a0b1c2d3-e4f5-4678-9abc-def012345678",
+                            "title": "Northstar Logistics",
+                            "person_id": 5,
+                            "organization_id": 6,
+                        }
+                    ],
+                    "additional_data": {
+                        "pagination": {
+                            "next_start": 70
+                        }
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_list_leads(
+                {
+                    "limit": 50,
+                    "start": 20,
+                    "owner_id": 4,
+                    "person_id": 5,
+                    "organization_id": 6,
+                    "filter_id": 7,
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual("GET", seen["method"])
+        self.assertIn("/leads", seen["url"])
+        self.assertIn("limit=50", seen["url"])
+        self.assertIn("start=20", seen["url"])
+        self.assertIn("owner_id=4", seen["url"])
+        self.assertIn("person_id=5", seen["url"])
+        self.assertIn("organization_id=6", seen["url"])
+        self.assertIn("filter_id=7", seen["url"])
+
+        self.assertEqual("list_leads", output["operation"])
+        self.assertEqual(1, output["count"])
+        self.assertEqual(
+            "Northstar Logistics",
+            output["leads"][0]["title"],
+        )
+        self.assertEqual(70, output["next_start"])
+        self.assertEqual(1, output["attempts"])
+
+    def test_get_lead_validates_and_returns_uuid_lead(self):
+        seen = {}
+        supplied_id = "A0B1C2D3-E4F5-4678-9ABC-DEF012345678"
+        normalized_id = supplied_id.lower()
+
+        def fake_open(request, timeout):
+            seen["method"] = request.get_method()
+            seen["url"] = request.full_url
+
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": {
+                        "id": normalized_id,
+                        "title": "Enterprise Expansion",
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_get_lead(
+                {
+                    "lead_id": supplied_id,
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual("GET", seen["method"])
+        self.assertIn(
+            f"/leads/{normalized_id}",
+            seen["url"],
+        )
+        self.assertEqual("get_lead", output["operation"])
+        self.assertEqual(
+            normalized_id,
+            output["lead"]["id"],
+        )
+        self.assertEqual(
+            "Enterprise Expansion",
+            output["lead"]["title"],
+        )
+        self.assertEqual(1, output["attempts"])
+
+    def test_get_lead_rejects_invalid_uuid_before_network(self):
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+        ) as opened:
+            with self.assertRaisesRegex(
+                self.module.PipedriveError,
+                "valid UUID",
+            ):
+                self.module.pipedrive_get_lead(
+                    {
+                        "lead_id": "not-a-valid-lead-id",
+                    },
+                    "stamp",
+                )
+
+        opened.assert_not_called()
 
 
 class BusinessSafetyTests(unittest.TestCase):
