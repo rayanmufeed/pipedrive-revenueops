@@ -1,7 +1,7 @@
 {
   "id": "mufeedcreative/pipedrive-revenueops",
   "name": "Pipedrive RevenueOps Airlock",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher_pubkey": "0c33758427f1e1b7c1aeecc3780243cf53a399653bc515bbd21c6ff6a68e6773",
   "provider": "pipedrive",
   "license_required": false,

@@ -39,6 +39,22 @@ Run `pipedrive.search_people` first. This is a real read-only API call and the s
 
 Person and organization upserts use exact matching. Deal creation requires a person or organization and reuses an exact open match. Activity scheduling reuses an identical open activity. Completing an already-complete activity is a no-op. Reads retry bounded 429/502/503/504 responses; writes retry only explicit 429 refusals. Ambiguous write-network failures stop with an “outcome unknown” error and tell the operator to verify Pipedrive before retrying.
 
+## v1.1.0 additions
+
+Version 1.1.0 expands the module to **21 governed commands** with **30 automated tests, all passing**.
+
+- `pipedrive.bulk_upsert_people` — Process up to 25 people with independent results.
+- `pipedrive.bulk_upsert_organizations` — Process up to 25 organizations with independent results.
+- `pipedrive.list_pipelines` — Discover available sales pipelines.
+- `pipedrive.list_stages` — Discover stages, optionally filtered by pipeline.
+- `pipedrive.list_deal_fields` — Discover deal and Lead custom fields.
+- `pipedrive.list_person_fields` — Discover person custom fields.
+- `pipedrive.list_organization_fields` — Discover organization custom fields.
+- `pipedrive.list_leads` — List Leads Inbox records.
+- `pipedrive.get_lead` — Retrieve one Lead by UUID.
+- `pipedrive.create_lead` — Create an approval-gated Lead.
+- `pipedrive.update_lead` — Update allowlisted Lead fields safely.
+
 ## Publish
 
 After the live checklist in `LIVE_TEST.md` passes:

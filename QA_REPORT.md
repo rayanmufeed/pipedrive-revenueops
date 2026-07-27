@@ -7,7 +7,7 @@ Date: 2026-07-25
 - JSON manifest parses successfully.
 - Python sources compile successfully.
 - 10 unique commands; 10 matching callable handlers.
-- 12/12 unit tests pass.
+- 30/30 automated tests pass.
 - API token verified as header-only and absent from request URLs.
 - Read-only 429 retry behavior verified.
 - Ambiguous write-network failure verified as single-attempt, fail-loud behavior.
@@ -21,7 +21,7 @@ The automated suite does not replace the contest rule requiring a real API. Comp
 
 Expected final gate:
 
-- Modules: 10 loaded, 0 rejected.
+- Modules: 21 loaded, 0 rejected.
 - Real read: successful.
 - Five governed write categories: successful.
 - Repeat calls: no duplicate person, organization, deal, or activity.

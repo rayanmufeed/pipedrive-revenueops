@@ -7,7 +7,7 @@ Use a Pipedrive sandbox or disposable test records. Do not paste the token into 
 1. Run `python3 scripts/prepare_module.py`.
 2. Run `python3 scripts/install_local.py`.
 3. Run `railcall studio`.
-4. Confirm **Modules** shows this module, **10 loaded**, **0 rejected**.
+4. Confirm **Modules** shows this module, **21 loaded**, **0 rejected**.
 5. In **Connect → Pipedrive**, save `PIPEDRIVE_TOKEN`.
 
 ## Real API run
@@ -30,7 +30,7 @@ Use a unique suffix such as `RC-20260725-01`.
 
 ## Evidence to retain
 
-- One screenshot of the 10 loaded commands.
+- One screenshot of the 21 loaded commands.
 - One Airlock preview showing exact changed fields.
 - One successful signed receipt.
 - One deduplicated/no-op receipt.

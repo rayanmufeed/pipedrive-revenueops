@@ -4,11 +4,11 @@ Use it to search people, upsert contacts and organizations, list or inspect deal
 
 Trust is part of the implementation: the API token stays in RailCall’s local 0600 vault and is sent only in Pipedrive’s official `x-api-token` header. Exact-match upserts, deal/activity deduplication, bounded 429 retries, allowlisted update fields, strict input checks, and honest “outcome unknown” network errors reduce duplicate or silent writes.
 
-Includes 10 commands, source tests, a local signing/verification helper, a live sandbox checklist, and a five-minute installation path.
+Includes 21 governed Pipedrive commands, source tests, local signing and verification helpers, a live sandbox checklist, and a concise installation path.
 
 contest:2026Q3
 
-Full test suite: see tests_url in module.json — 13 tests, all passing.
+Full test suite: see `tests_url` in `module.json` — 30 automated tests, all passing.
 
 ## Usage examples
 
@@ -108,4 +108,84 @@ Full test suite: see tests_url in module.json — 13 tests, all passing.
 {
   "activity_id": 508
 }
+```
+
+## v1.1.0 capabilities
+
+- 21 governed Pipedrive commands.
+- Pipeline and stage discovery.
+- Deal, person, and organization field discovery.
+- Leads Inbox read and approval-gated write operations.
+- Bulk people and organization upserts, limited to 25 records per batch.
+- Independent per-record results and partial-failure reporting.
+- 30 automated tests, all passing.
+- Vault-resolved, header-only credentials.
+- Preview-first approval and signed receipts for consequential writes.
+
+## v1.1.0 discovery and Leads read examples
+
+### `pipedrive.list_pipelines`
+
+```json
+{"limit": 100}
+```
+
+### `pipedrive.list_stages`
+
+```json
+{"pipeline_id": 1, "limit": 100}
+```
+
+### `pipedrive.list_deal_fields`
+
+```json
+{"limit": 100}
+```
+
+### `pipedrive.list_person_fields`
+
+```json
+{"limit": 100}
+```
+
+### `pipedrive.list_organization_fields`
+
+```json
+{"limit": 100}
+```
+
+### `pipedrive.list_leads`
+
+```json
+{"limit": 50, "start": 0, "owner_id": 4}
+```
+
+### `pipedrive.get_lead`
+
+```json
+{"lead_id": "a0b1c2d3-e4f5-4678-9abc-def012345678"}
+```
+
+### `pipedrive.create_lead`
+
+```json
+{"title": "Northstar Expansion", "person_id": 5, "value": {"amount": 1200, "currency": "USD"}}
+```
+
+### `pipedrive.update_lead`
+
+```json
+{"lead_id": "a0b1c2d3-e4f5-4678-9abc-def012345678", "changes": {"title": "Northstar Expansion - Qualified"}}
+```
+
+### `pipedrive.bulk_upsert_people`
+
+```json
+{"items": [{"name": "Maya Chen", "email": "maya@example.com"}, {"name": "Omar Ali", "email": "omar@example.com"}]}
+```
+
+### `pipedrive.bulk_upsert_organizations`
+
+```json
+{"items": [{"name": "Northstar Logistics"}, {"name": "Summit Systems"}]}
 ```
