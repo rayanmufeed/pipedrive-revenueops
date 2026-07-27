@@ -60,4 +60,4 @@ except BaseException:
 
 print("INSTALLED: " + str(target))
 print("Now run: railcall studio")
-print("Then open Modules and confirm 10 commands loaded with 0 rejected.")
+print("Then open Modules and confirm 21 commands loaded with 0 rejected.")
