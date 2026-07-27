@@ -1,0 +1,414 @@
+{
+  "id": "mufeedcreative/pipedrive-revenueops",
+  "name": "Pipedrive RevenueOps Airlock",
+  "version": "1.0.0",
+  "publisher_pubkey": "0c33758427f1e1b7c1aeecc3780243cf53a399653bc515bbd21c6ff6a68e6773",
+  "provider": "pipedrive",
+  "license_required": false,
+  "description": "Ten governed Pipedrive CRM commands with exact-payload approvals, signed receipts, deduplication, bounded 429 retries, and secret-safe failures. contest:2026Q3",
+  "homepage": "https://github.com/rayanmufeed/pipedrive-revenueops",
+  "auth": {
+    "type": "api_key",
+    "vault_provider": "pipedrive",
+    "header": "x-api-token",
+    "secret_field": "PIPEDRIVE_TOKEN",
+    "docs": "https://pipedrive.readme.io/docs/how-to-find-the-api-token"
+  },
+  "commands": [
+    {
+      "id": "pipedrive.search_people",
+      "title": "Search Pipedrive people",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "term": {
+          "type": "string",
+          "required": true
+        },
+        "field": {
+          "type": "string",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "limit": {
+          "type": "number",
+          "required": false
+        },
+        "cursor": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "count": "number",
+        "people": "array",
+        "next_cursor": "string",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.upsert_person",
+      "title": "Create or update a person by exact email",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "email": {
+          "type": "string",
+          "required": true
+        },
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "phone": {
+          "type": "string",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "person_id": "number",
+        "action": "string",
+        "deduplicated": "boolean",
+        "changed_fields": "array",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.upsert_organization",
+      "title": "Create or update an organization by exact name",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "name": {
+          "type": "string",
+          "required": true
+        },
+        "address": {
+          "type": "string",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "organization_id": "number",
+        "action": "string",
+        "deduplicated": "boolean",
+        "changed_fields": "array",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.list_deals",
+      "title": "List Pipedrive deals",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "status": {
+          "type": "string",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        },
+        "person_id": {
+          "type": "number",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "pipeline_id": {
+          "type": "number",
+          "required": false
+        },
+        "stage_id": {
+          "type": "number",
+          "required": false
+        },
+        "updated_since": {
+          "type": "string",
+          "required": false
+        },
+        "limit": {
+          "type": "number",
+          "required": false
+        },
+        "cursor": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "count": "number",
+        "deals": "array",
+        "next_cursor": "string",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.get_deal",
+      "title": "Get a Pipedrive deal",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "deal_id": {
+          "type": "number",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "deal": "object",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.create_deal",
+      "title": "Create a deduplicated Pipedrive deal",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "person_id": {
+          "type": "number",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        },
+        "pipeline_id": {
+          "type": "number",
+          "required": false
+        },
+        "stage_id": {
+          "type": "number",
+          "required": false
+        },
+        "value": {
+          "type": "number",
+          "required": false
+        },
+        "currency": {
+          "type": "string",
+          "required": false
+        },
+        "expected_close_date": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "deal_id": "number",
+        "action": "string",
+        "deduplicated": "boolean",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.update_deal",
+      "title": "Update allowlisted Pipedrive deal fields",
+      "provider": "pipedrive",
+      "risk": "high",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "deal_id": {
+          "type": "number",
+          "required": true
+        },
+        "changes": {
+          "type": "object",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "deal_id": "number",
+        "changed_fields": "array",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.add_note",
+      "title": "Attach a note to a Pipedrive record",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "content": {
+          "type": "string",
+          "required": true
+        },
+        "deal_id": {
+          "type": "number",
+          "required": false
+        },
+        "person_id": {
+          "type": "number",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "note_id": "number",
+        "attached_to": "string",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.schedule_activity",
+      "title": "Schedule a deduplicated Pipedrive activity",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "subject": {
+          "type": "string",
+          "required": true
+        },
+        "type": {
+          "type": "string",
+          "required": false
+        },
+        "due_date": {
+          "type": "string",
+          "required": true
+        },
+        "due_time": {
+          "type": "string",
+          "required": false
+        },
+        "duration": {
+          "type": "string",
+          "required": false
+        },
+        "deal_id": {
+          "type": "number",
+          "required": false
+        },
+        "person_id": {
+          "type": "number",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        },
+        "note": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "activity_id": "number",
+        "action": "string",
+        "deduplicated": "boolean",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.complete_activity",
+      "title": "Complete a Pipedrive activity once",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "activity_id": {
+          "type": "number",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "activity_id": "number",
+        "action": "string",
+        "deduplicated": "boolean",
+        "attempts": "number"
+      }
+    }
+  ],
+  "tests_url": "https://github.com/rayanmufeed/pipedrive-revenueops/tree/main/tests"
+}

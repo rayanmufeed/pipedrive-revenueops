@@ -1,0 +1,261 @@
+import io
+import json
+import types
+import unittest
+import urllib.error
+from pathlib import Path
+from unittest import mock
+
+
+ROOT = Path(__file__).resolve().parents[1]
+HANDLER_PATH = ROOT / "handlers" / "handler.py"
+MANIFEST_PATH = ROOT / "module.json"
+TEST_TOKEN = "test-token-000000000000000000000000"
+
+
+def load_handler(vault_entry=None):
+    helpers = {
+        "vault_get": lambda provider: (
+            vault_entry
+            if vault_entry is not None
+            else {"PIPEDRIVE_TOKEN": TEST_TOKEN}
+        )
+    }
+    namespace = {
+        "__name__": "railcall_module_pipedrive_test",
+        "__file__": str(HANDLER_PATH),
+        "__rc_helpers__": helpers,
+    }
+    source = HANDLER_PATH.read_bytes()
+    exec(compile(source, str(HANDLER_PATH), "exec"), namespace)
+    return types.SimpleNamespace(**namespace)
+
+
+class FakeResponse:
+    def __init__(self, payload, status=200):
+        self.payload = payload
+        self.status = status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def read(self, maximum=-1):
+        raw = json.dumps(self.payload).encode("utf-8")
+        return raw if maximum < 0 else raw[:maximum]
+
+    def getcode(self):
+        return self.status
+
+
+def http_error(code, payload, headers=None):
+    return urllib.error.HTTPError(
+        "https://api.pipedrive.com/redacted",
+        code,
+        "error",
+        headers or {},
+        io.BytesIO(json.dumps(payload).encode("utf-8")),
+    )
+
+
+class ModuleShapeTests(unittest.TestCase):
+    def test_manifest_has_ten_real_commands(self):
+        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        commands = manifest["commands"]
+        self.assertEqual(10, len(commands))
+        self.assertEqual(10, len({command["id"] for command in commands}))
+        self.assertEqual(
+            {"read", "write_requires_approval"},
+            {command["mode"] for command in commands},
+        )
+        self.assertTrue(all(command["receipt_required"] for command in commands))
+        self.assertTrue(all(command["provider"] == "pipedrive" for command in commands))
+
+    def test_every_command_has_matching_handler(self):
+        module = load_handler()
+        manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
+        for command in manifest["commands"]:
+            function_name = command["id"].replace(".", "_").replace("-", "_")
+            self.assertTrue(callable(getattr(module, function_name, None)), function_name)
+
+
+class RequestTrustTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handler()
+
+    def test_token_is_header_only(self):
+        seen = {}
+
+        def fake_open(request, timeout):
+            seen["url"] = request.full_url
+            seen["headers"] = dict(request.header_items())
+            return FakeResponse({"success": True, "data": []})
+
+        with mock.patch.object(self.module.urllib.request, "urlopen", fake_open):
+            self.module._request("GET", 2, "/deals", {"limit": 1})
+        self.assertNotIn(TEST_TOKEN, seen["url"])
+        self.assertEqual(TEST_TOKEN, seen["headers"]["X-api-token"])
+
+    def test_missing_token_fails_without_network(self):
+        module = load_handler(vault_entry={})
+        with mock.patch.object(module.urllib.request, "urlopen") as opened:
+            with self.assertRaisesRegex(module.PipedriveError, "credential missing"):
+                module._request("GET", 2, "/deals")
+        opened.assert_not_called()
+
+    def test_read_retries_429_then_succeeds(self):
+        responses = [
+            http_error(429, {"success": False, "error": "rate limit"}, {"Retry-After": "0"}),
+            FakeResponse({"success": True, "data": []}),
+        ]
+
+        def fake_open(request, timeout):
+            result = responses.pop(0)
+            if isinstance(result, Exception):
+                raise result
+            return result
+
+        with mock.patch.object(self.module.urllib.request, "urlopen", fake_open), mock.patch.object(
+            self.module.time, "sleep"
+        ):
+            _, _, attempts = self.module._request("GET", 2, "/deals")
+        self.assertEqual(2, attempts)
+
+    def test_write_network_failure_is_not_retried(self):
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            side_effect=urllib.error.URLError("offline"),
+        ) as opened:
+            with self.assertRaisesRegex(self.module.PipedriveError, "outcome is unknown"):
+                self.module._request("POST", 2, "/deals", body={"title": "X"})
+        self.assertEqual(1, opened.call_count)
+
+
+class BusinessSafetyTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handler()
+
+    def test_person_upsert_noop_does_not_patch(self):
+        payload = {
+            "success": True,
+            "data": {
+                "items": [
+                    {
+                        "item": {
+                            "id": 41,
+                            "name": "Casey Doe",
+                            "emails": ["casey@example.test"],
+                            "phones": [],
+                        }
+                    }
+                ]
+            },
+        }
+        with mock.patch.object(
+            self.module.urllib.request, "urlopen", return_value=FakeResponse(payload)
+        ) as opened:
+            output, artifact = self.module.pipedrive_upsert_person(
+                {"email": "casey@example.test", "name": "Casey Doe"}, "stamp"
+            )
+        self.assertIsNone(artifact)
+        self.assertEqual("unchanged", output["action"])
+        self.assertTrue(output["deduplicated"])
+        self.assertEqual(1, opened.call_count)
+        self.assertEqual("GET", opened.call_args.args[0].method)
+
+    def test_create_deal_reuses_exact_open_match(self):
+        payload = {
+            "success": True,
+            "data": {
+                "items": [
+                    {
+                        "item": {
+                            "id": 88,
+                            "title": "Renewal ACME",
+                            "status": "open",
+                            "organization": {"id": 7},
+                        }
+                    }
+                ]
+            },
+        }
+        with mock.patch.object(
+            self.module.urllib.request, "urlopen", return_value=FakeResponse(payload)
+        ) as opened:
+            output, _ = self.module.pipedrive_create_deal(
+                {"title": "Renewal ACME", "organization_id": 7}, "stamp"
+            )
+        self.assertEqual(88, output["deal_id"])
+        self.assertTrue(output["deduplicated"])
+        self.assertEqual(1, opened.call_count)
+
+    def test_complete_activity_is_idempotent(self):
+        payload = {"success": True, "data": {"id": 91, "done": True}}
+        with mock.patch.object(
+            self.module.urllib.request, "urlopen", return_value=FakeResponse(payload)
+        ) as opened:
+            output, _ = self.module.pipedrive_complete_activity(
+                {"activity_id": 91}, "stamp"
+            )
+        self.assertEqual("already_complete", output["action"])
+        self.assertTrue(output["deduplicated"])
+        self.assertEqual(1, opened.call_count)
+
+    def test_deal_update_refuses_unknown_fields_before_network(self):
+        with mock.patch.object(self.module.urllib.request, "urlopen") as opened:
+            with self.assertRaisesRegex(self.module.PipedriveError, "forbidden fields"):
+                self.module.pipedrive_update_deal(
+                    {"deal_id": 5, "changes": {"api_token": "never"}}, "stamp"
+                )
+        opened.assert_not_called()
+
+    def test_deal_update_sends_probability_as_json_integer(self):
+        sent = {}
+
+        def fake_open(request, timeout):
+            if request.method == "GET":
+                return FakeResponse(
+                    {
+                        "success": True,
+                        "data": {
+                            "id": 5,
+                            "probability": 10,
+                            "organization_id": None,
+                        },
+                    }
+                )
+            sent["body"] = json.loads(request.data.decode("utf-8"))
+            return FakeResponse({"success": True, "data": {"id": 5}})
+
+        with mock.patch.object(self.module.urllib.request, "urlopen", fake_open):
+            output, _ = self.module.pipedrive_update_deal(
+                {
+                    "deal_id": 5,
+                    "changes": {"organization_id": 3, "probability": 72},
+                },
+                "stamp",
+            )
+
+        self.assertEqual(72, sent["body"]["probability"])
+        self.assertIs(type(sent["body"]["probability"]), int)
+        self.assertEqual(3, sent["body"]["org_id"])
+        self.assertEqual(
+            ["organization_id", "probability"], output["changed_fields"]
+        )
+
+    def test_note_requires_exactly_one_target(self):
+        with self.assertRaisesRegex(self.module.PipedriveError, "exactly one"):
+            self.module.pipedrive_add_note(
+                {"content": "Follow-up", "deal_id": 1, "person_id": 2}, "stamp"
+            )
+
+    def test_deal_requires_identity_for_deduplication(self):
+        with self.assertRaisesRegex(self.module.PipedriveError, "person_id or organization_id"):
+            self.module.pipedrive_create_deal({"title": "Ambiguous"}, "stamp")
+
+
+if __name__ == "__main__":
+    unittest.main()
