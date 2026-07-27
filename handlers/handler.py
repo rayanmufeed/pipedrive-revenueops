@@ -589,6 +589,53 @@ def pipedrive_list_stages(inputs, stamp):
     }, None
 
 
+
+def _list_field_metadata(inputs, path, operation):
+    params = {
+        "limit": _limit(inputs.get("limit"), default=100, maximum=500),
+        "cursor": inputs.get("cursor"),
+    }
+    payload, _, attempts = _request("GET", 2, path, params)
+    fields = [
+        dict(item)
+        for item in _items(payload)
+        if isinstance(item, dict)
+    ]
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": operation,
+        "count": len(fields),
+        "fields": fields,
+        "next_cursor": _next_cursor(payload),
+        "attempts": attempts,
+    }, None
+
+
+def pipedrive_list_deal_fields(inputs, stamp):
+    return _list_field_metadata(
+        inputs,
+        "/dealFields",
+        "list_deal_fields",
+    )
+
+
+def pipedrive_list_person_fields(inputs, stamp):
+    return _list_field_metadata(
+        inputs,
+        "/personFields",
+        "list_person_fields",
+    )
+
+
+def pipedrive_list_organization_fields(inputs, stamp):
+    return _list_field_metadata(
+        inputs,
+        "/organizationFields",
+        "list_organization_fields",
+    )
+
+
 def pipedrive_get_deal(inputs, stamp):
     deal_id = _positive_id(inputs.get("deal_id"), "deal_id")
     payload, _, attempts = _request("GET", 2, f"/deals/{deal_id}")

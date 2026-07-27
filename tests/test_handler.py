@@ -61,11 +61,11 @@ def http_error(code, payload, headers=None):
 
 
 class ModuleShapeTests(unittest.TestCase):
-    def test_manifest_has_twelve_real_commands(self):
+    def test_manifest_has_fifteen_real_commands(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         commands = manifest["commands"]
-        self.assertEqual(12, len(commands))
-        self.assertEqual(12, len({command["id"] for command in commands}))
+        self.assertEqual(15, len(commands))
+        self.assertEqual(15, len({command["id"] for command in commands}))
         self.assertEqual(
             {"read", "write_requires_approval"},
             {command["mode"] for command in commands},
@@ -229,6 +229,98 @@ class PipelineStageDiscoveryTests(unittest.TestCase):
         self.assertEqual(3, output["stages"][0]["pipeline_id"])
         self.assertIsNone(output["next_cursor"])
         self.assertEqual(1, output["attempts"])
+
+
+
+
+class FieldDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handler()
+
+    def _assert_field_command(
+        self,
+        function_name,
+        endpoint,
+        operation,
+    ):
+        seen = {}
+
+        def fake_open(request, timeout):
+            seen["method"] = request.get_method()
+            seen["url"] = request.full_url
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": [
+                        {
+                            "field_code": "custom_region",
+                            "field_name": "Region",
+                            "field_type": "varchar",
+                        }
+                    ],
+                    "additional_data": {
+                        "next_cursor": "field-next"
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = getattr(
+                self.module,
+                function_name,
+            )(
+                {
+                    "limit": 25,
+                    "cursor": "field-start",
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual("GET", seen["method"])
+        self.assertIn(endpoint, seen["url"])
+        self.assertIn("limit=25", seen["url"])
+        self.assertIn("cursor=field-start", seen["url"])
+        self.assertEqual(operation, output["operation"])
+        self.assertEqual(1, output["count"])
+        self.assertEqual(
+            "custom_region",
+            output["fields"][0]["field_code"],
+        )
+        self.assertEqual(
+            "varchar",
+            output["fields"][0]["field_type"],
+        )
+        self.assertEqual(
+            "field-next",
+            output["next_cursor"],
+        )
+        self.assertEqual(1, output["attempts"])
+
+    def test_list_deal_fields_returns_metadata(self):
+        self._assert_field_command(
+            "pipedrive_list_deal_fields",
+            "dealFields",
+            "list_deal_fields",
+        )
+
+    def test_list_person_fields_returns_metadata(self):
+        self._assert_field_command(
+            "pipedrive_list_person_fields",
+            "personFields",
+            "list_person_fields",
+        )
+
+    def test_list_organization_fields_returns_metadata(self):
+        self._assert_field_command(
+            "pipedrive_list_organization_fields",
+            "organizationFields",
+            "list_organization_fields",
+        )
 
 
 class BusinessSafetyTests(unittest.TestCase):
