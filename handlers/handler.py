@@ -508,6 +508,132 @@ def pipedrive_upsert_organization(inputs, stamp):
     }, None
 
 
+
+_BULK_MAX_ITEMS = 25
+
+
+def _bulk_records(value):
+    if not isinstance(value, list) or not value:
+        raise PipedriveError(
+            "items must be a non-empty array"
+        )
+
+    if len(value) > _BULK_MAX_ITEMS:
+        raise PipedriveError(
+            f"items may contain at most {_BULK_MAX_ITEMS} records"
+        )
+
+    records = []
+
+    for index, item in enumerate(value):
+        if not isinstance(item, dict):
+            raise PipedriveError(
+                f"items[{index}] must be an object"
+            )
+
+        records.append(dict(item))
+
+    return records
+
+
+def _bulk_upsert(
+    inputs,
+    stamp,
+    operation,
+    handler,
+    id_field,
+):
+    records = _bulk_records(
+        inputs.get("items")
+    )
+
+    results = []
+    succeeded = 0
+    failed = 0
+    total_attempts = 0
+
+    for index, record in enumerate(records):
+        try:
+            output, _ = handler(
+                record,
+                stamp,
+            )
+        except PipedriveError as error:
+            failed += 1
+
+            results.append(
+                {
+                    "index": index,
+                    "ok": False,
+                    "error": str(error),
+                    "attempts": 0,
+                }
+            )
+
+            continue
+
+        succeeded += 1
+
+        attempts = output.get("attempts", 0)
+
+        if (
+            isinstance(attempts, int)
+            and not isinstance(attempts, bool)
+        ):
+            total_attempts += attempts
+        else:
+            attempts = 0
+
+        results.append(
+            {
+                "index": index,
+                "ok": True,
+                id_field: output.get(id_field),
+                "action": output.get("action"),
+                "deduplicated": bool(
+                    output.get("deduplicated")
+                ),
+                "changed_fields": (
+                    output.get("changed_fields")
+                    or []
+                ),
+                "attempts": attempts,
+            }
+        )
+
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": operation,
+        "requested": len(records),
+        "succeeded": succeeded,
+        "failed": failed,
+        "partial_failure": failed > 0,
+        "results": results,
+        "attempts": total_attempts,
+    }, None
+
+
+def pipedrive_bulk_upsert_people(inputs, stamp):
+    return _bulk_upsert(
+        inputs,
+        stamp,
+        "bulk_upsert_people",
+        pipedrive_upsert_person,
+        "person_id",
+    )
+
+
+def pipedrive_bulk_upsert_organizations(inputs, stamp):
+    return _bulk_upsert(
+        inputs,
+        stamp,
+        "bulk_upsert_organizations",
+        pipedrive_upsert_organization,
+        "organization_id",
+    )
+
+
 def pipedrive_list_deals(inputs, stamp):
     status = str(inputs.get("status") or "open").strip().lower()
     if status not in {"open", "won", "lost", "deleted", "all_not_deleted"}:

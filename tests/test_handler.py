@@ -61,11 +61,11 @@ def http_error(code, payload, headers=None):
 
 
 class ModuleShapeTests(unittest.TestCase):
-    def test_manifest_has_nineteen_real_commands(self):
+    def test_manifest_has_twenty_one_real_commands(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         commands = manifest["commands"]
-        self.assertEqual(19, len(commands))
-        self.assertEqual(19, len({command["id"] for command in commands}))
+        self.assertEqual(21, len(commands))
+        self.assertEqual(21, len({command["id"] for command in commands}))
         self.assertEqual(
             {"read", "write_requires_approval"},
             {command["mode"] for command in commands},
@@ -729,6 +729,226 @@ class LeadsInboxWriteTests(unittest.TestCase):
                 )
 
         self.assertEqual(["GET"], methods)
+
+
+
+
+class BulkUpsertTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handler()
+
+    def test_bulk_rejects_empty_items(self):
+        with self.assertRaisesRegex(
+            self.module.PipedriveError,
+            "non-empty array",
+        ):
+            self.module.pipedrive_bulk_upsert_people(
+                {
+                    "items": [],
+                },
+                "stamp",
+            )
+
+    def test_bulk_rejects_more_than_twenty_five_items(self):
+        with self.assertRaisesRegex(
+            self.module.PipedriveError,
+            "at most 25 records",
+        ):
+            self.module.pipedrive_bulk_upsert_people(
+                {
+                    "items": [
+                        {
+                            "name": f"Person {index}",
+                            "email": f"person{index}@example.com",
+                        }
+                        for index in range(26)
+                    ],
+                },
+                "stamp",
+            )
+
+    def test_bulk_people_continues_after_one_record_fails(self):
+        calls = []
+
+        def fake_upsert_person(record, stamp):
+            calls.append(record["email"])
+
+            if record["email"] == "bad@example.com":
+                raise self.module.PipedriveError(
+                    "invalid person record"
+                )
+
+            person_id = (
+                101
+                if record["email"] == "first@example.com"
+                else 103
+            )
+
+            attempts = (
+                2
+                if person_id == 101
+                else 3
+            )
+
+            return {
+                "ok": True,
+                "provider": "pipedrive",
+                "operation": "upsert_person",
+                "person_id": person_id,
+                "action": "created",
+                "deduplicated": False,
+                "changed_fields": [
+                    "name",
+                    "emails",
+                ],
+                "attempts": attempts,
+            }, None
+
+        function_globals = (
+            self.module
+            .pipedrive_bulk_upsert_people
+            .__globals__
+        )
+
+        with mock.patch.dict(
+            function_globals,
+            {
+                "pipedrive_upsert_person":
+                    fake_upsert_person,
+            },
+        ):
+            output, receipt = (
+                self.module.pipedrive_bulk_upsert_people(
+                    {
+                        "items": [
+                            {
+                                "name": "First Person",
+                                "email": "first@example.com",
+                            },
+                            {
+                                "name": "Broken Person",
+                                "email": "bad@example.com",
+                            },
+                            {
+                                "name": "Third Person",
+                                "email": "third@example.com",
+                            },
+                        ],
+                    },
+                    "stamp",
+                )
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual(
+            [
+                "first@example.com",
+                "bad@example.com",
+                "third@example.com",
+            ],
+            calls,
+        )
+        self.assertEqual(
+            "bulk_upsert_people",
+            output["operation"],
+        )
+        self.assertEqual(3, output["requested"])
+        self.assertEqual(2, output["succeeded"])
+        self.assertEqual(1, output["failed"])
+        self.assertTrue(output["partial_failure"])
+        self.assertEqual(5, output["attempts"])
+
+        self.assertTrue(output["results"][0]["ok"])
+        self.assertEqual(
+            101,
+            output["results"][0]["person_id"],
+        )
+
+        self.assertFalse(output["results"][1]["ok"])
+        self.assertEqual(
+            1,
+            output["results"][1]["index"],
+        )
+        self.assertIn(
+            "invalid person record",
+            output["results"][1]["error"],
+        )
+
+        self.assertTrue(output["results"][2]["ok"])
+        self.assertEqual(
+            103,
+            output["results"][2]["person_id"],
+        )
+
+    def test_bulk_organizations_returns_independent_results(self):
+        counter = {
+            "value": 200,
+        }
+
+        def fake_upsert_organization(record, stamp):
+            counter["value"] += 1
+
+            return {
+                "ok": True,
+                "provider": "pipedrive",
+                "operation": "upsert_organization",
+                "organization_id": counter["value"],
+                "action": "created",
+                "deduplicated": False,
+                "changed_fields": [
+                    "name",
+                ],
+                "attempts": 1,
+            }, None
+
+        function_globals = (
+            self.module
+            .pipedrive_bulk_upsert_organizations
+            .__globals__
+        )
+
+        with mock.patch.dict(
+            function_globals,
+            {
+                "pipedrive_upsert_organization":
+                    fake_upsert_organization,
+            },
+        ):
+            output, receipt = (
+                self.module
+                .pipedrive_bulk_upsert_organizations(
+                    {
+                        "items": [
+                            {
+                                "name": "Northstar Logistics",
+                            },
+                            {
+                                "name": "Summit Systems",
+                            },
+                        ],
+                    },
+                    "stamp",
+                )
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual(
+            "bulk_upsert_organizations",
+            output["operation"],
+        )
+        self.assertEqual(2, output["requested"])
+        self.assertEqual(2, output["succeeded"])
+        self.assertEqual(0, output["failed"])
+        self.assertFalse(output["partial_failure"])
+        self.assertEqual(2, output["attempts"])
+        self.assertEqual(
+            201,
+            output["results"][0]["organization_id"],
+        )
+        self.assertEqual(
+            202,
+            output["results"][1]["organization_id"],
+        )
 
 
 class BusinessSafetyTests(unittest.TestCase):

@@ -130,6 +130,58 @@
       }
     },
     {
+      "id": "pipedrive.bulk_upsert_people",
+      "title": "Bulk upsert Pipedrive people",
+      "provider": "pipedrive",
+      "risk": "high",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "items": {
+          "type": "array",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "requested": "number",
+        "succeeded": "number",
+        "failed": "number",
+        "partial_failure": "boolean",
+        "results": "array",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.bulk_upsert_organizations",
+      "title": "Bulk upsert Pipedrive organizations",
+      "provider": "pipedrive",
+      "risk": "high",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "items": {
+          "type": "array",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "requested": "number",
+        "succeeded": "number",
+        "failed": "number",
+        "partial_failure": "boolean",
+        "results": "array",
+        "attempts": "number"
+      }
+    },
+    {
       "id": "pipedrive.list_deals",
       "title": "List Pipedrive deals",
       "provider": "pipedrive",
