@@ -61,11 +61,11 @@ def http_error(code, payload, headers=None):
 
 
 class ModuleShapeTests(unittest.TestCase):
-    def test_manifest_has_seventeen_real_commands(self):
+    def test_manifest_has_nineteen_real_commands(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         commands = manifest["commands"]
-        self.assertEqual(17, len(commands))
-        self.assertEqual(17, len({command["id"] for command in commands}))
+        self.assertEqual(19, len(commands))
+        self.assertEqual(19, len({command["id"] for command in commands}))
         self.assertEqual(
             {"read", "write_requires_approval"},
             {command["mode"] for command in commands},
@@ -456,6 +456,279 @@ class LeadsInboxReadTests(unittest.TestCase):
                 )
 
         opened.assert_not_called()
+
+
+
+
+class LeadsInboxWriteTests(unittest.TestCase):
+    LEAD_ID = "a0b1c2d3-e4f5-4678-9abc-def012345678"
+    CUSTOM_KEY = "a" * 40
+
+    def setUp(self):
+        self.module = load_handler()
+
+    def test_create_lead_requires_person_or_organization(self):
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+        ) as opened:
+            with self.assertRaisesRegex(
+                self.module.PipedriveError,
+                "requires person_id or organization_id",
+            ):
+                self.module.pipedrive_create_lead(
+                    {
+                        "title": "Unlinked opportunity",
+                    },
+                    "stamp",
+                )
+
+        opened.assert_not_called()
+
+    def test_create_lead_sends_normalized_payload(self):
+        seen = {}
+
+        def fake_open(request, timeout):
+            seen["method"] = request.get_method()
+            seen["url"] = request.full_url
+            seen["body"] = json.loads(
+                request.data.decode("utf-8")
+            )
+
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": {
+                        "id": self.LEAD_ID,
+                        "title": "Northstar Expansion",
+                        "person_id": 5,
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_create_lead(
+                {
+                    "title": "Northstar Expansion",
+                    "person_id": 5,
+                    "value": {
+                        "amount": "1200.00",
+                        "currency": "usd",
+                    },
+                    "visible_to": "3",
+                    "was_seen": False,
+                    "custom_fields": {
+                        self.CUSTOM_KEY: "West",
+                    },
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual("POST", seen["method"])
+        self.assertIn("/leads", seen["url"])
+        self.assertEqual(
+            "Northstar Expansion",
+            seen["body"]["title"],
+        )
+        self.assertEqual(5, seen["body"]["person_id"])
+        self.assertEqual(
+            {
+                "amount": 1200,
+                "currency": "USD",
+            },
+            seen["body"]["value"],
+        )
+        self.assertEqual(
+            "West",
+            seen["body"][self.CUSTOM_KEY],
+        )
+        self.assertNotIn(
+            "custom_fields",
+            seen["body"],
+        )
+        self.assertEqual(
+            self.LEAD_ID,
+            output["lead_id"],
+        )
+        self.assertEqual("created", output["action"])
+        self.assertEqual(1, output["attempts"])
+
+    def test_update_lead_nested_link_id_noop_does_not_patch(self):
+        methods = []
+
+        def fake_open(request, timeout):
+            method = request.get_method()
+            methods.append(method)
+
+            if method != "GET":
+                raise AssertionError(
+                    "No PATCH should be sent for an unchanged lead"
+                )
+
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": {
+                        "id": self.LEAD_ID,
+                        "title": "Existing Lead",
+                        "person_id": {
+                            "id": 5,
+                        },
+                        "organization_id": None,
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_update_lead(
+                {
+                    "lead_id": self.LEAD_ID,
+                    "changes": {
+                        "title": "Existing Lead",
+                        "person_id": 5,
+                    },
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual(["GET"], methods)
+        self.assertEqual("unchanged", output["action"])
+        self.assertTrue(output["deduplicated"])
+        self.assertEqual([], output["changed_fields"])
+        self.assertEqual(1, output["attempts"])
+
+    def test_update_lead_sends_only_changed_fields(self):
+        seen = {
+            "methods": [],
+        }
+
+        def fake_open(request, timeout):
+            method = request.get_method()
+            seen["methods"].append(method)
+
+            if method == "GET":
+                return FakeResponse(
+                    {
+                        "success": True,
+                        "data": {
+                            "id": self.LEAD_ID,
+                            "title": "Old Lead Title",
+                            "person_id": {
+                                "id": 5,
+                            },
+                            "organization_id": None,
+                        },
+                    }
+                )
+
+            seen["patch_body"] = json.loads(
+                request.data.decode("utf-8")
+            )
+
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": {
+                        "id": self.LEAD_ID,
+                        "title": "New Lead Title",
+                        "person_id": {
+                            "id": 5,
+                        },
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_update_lead(
+                {
+                    "lead_id": self.LEAD_ID,
+                    "changes": {
+                        "title": "New Lead Title",
+                        "person_id": 5,
+                    },
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual(
+            ["GET", "PATCH"],
+            seen["methods"],
+        )
+        self.assertEqual(
+            {
+                "title": "New Lead Title",
+            },
+            seen["patch_body"],
+        )
+        self.assertEqual("updated", output["action"])
+        self.assertFalse(output["deduplicated"])
+        self.assertEqual(
+            ["title"],
+            output["changed_fields"],
+        )
+        self.assertEqual(2, output["attempts"])
+
+    def test_update_lead_refuses_to_remove_every_link(self):
+        methods = []
+
+        def fake_open(request, timeout):
+            method = request.get_method()
+            methods.append(method)
+
+            if method != "GET":
+                raise AssertionError(
+                    "No PATCH should be sent when validation fails"
+                )
+
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": {
+                        "id": self.LEAD_ID,
+                        "title": "Linked Lead",
+                        "person_id": {
+                            "id": 5,
+                        },
+                        "organization_id": None,
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            with self.assertRaisesRegex(
+                self.module.PipedriveError,
+                "must remain linked",
+            ):
+                self.module.pipedrive_update_lead(
+                    {
+                        "lead_id": self.LEAD_ID,
+                        "changes": {
+                            "person_id": None,
+                        },
+                    },
+                    "stamp",
+                )
+
+        self.assertEqual(["GET"], methods)
 
 
 class BusinessSafetyTests(unittest.TestCase):

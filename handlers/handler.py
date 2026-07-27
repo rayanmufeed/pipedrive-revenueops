@@ -733,6 +733,438 @@ def pipedrive_get_lead(inputs, stamp):
     }, None
 
 
+
+_LEAD_CREATE_FIELDS = {
+    "title",
+    "owner_id",
+    "label_ids",
+    "person_id",
+    "organization_id",
+    "value",
+    "expected_close_date",
+    "visible_to",
+    "was_seen",
+    "origin_id",
+    "channel",
+    "channel_id",
+    "custom_fields",
+}
+
+_LEAD_UPDATE_FIELDS = {
+    "title",
+    "owner_id",
+    "label_ids",
+    "person_id",
+    "organization_id",
+    "is_archived",
+    "value",
+    "expected_close_date",
+    "visible_to",
+    "was_seen",
+    "channel",
+    "channel_id",
+    "custom_fields",
+}
+
+
+def _lead_value(value, allow_none=False):
+    if value is None and allow_none:
+        return None
+
+    if not isinstance(value, dict):
+        raise PipedriveError(
+            "value must be an object containing amount and currency"
+        )
+
+    unknown = sorted(set(value) - {"amount", "currency"})
+    if unknown:
+        raise PipedriveError(
+            "value contains unsupported fields: " + ", ".join(unknown)
+        )
+
+    if "amount" not in value or "currency" not in value:
+        raise PipedriveError(
+            "value must contain both amount and currency"
+        )
+
+    amount = value["amount"]
+
+    if isinstance(amount, bool):
+        raise PipedriveError(
+            "value.amount must be zero or greater"
+        )
+
+    try:
+        amount_number = float(amount)
+    except (TypeError, ValueError):
+        raise PipedriveError(
+            "value.amount must be zero or greater"
+        )
+
+    if amount_number < 0:
+        raise PipedriveError(
+            "value.amount must be zero or greater"
+        )
+
+    amount_value = (
+        int(amount_number)
+        if amount_number.is_integer()
+        else amount_number
+    )
+
+    currency = _clean_text(
+        value["currency"],
+        "value.currency",
+        3,
+    ).upper()
+
+    if not re.fullmatch(r"[A-Z]{3}", currency):
+        raise PipedriveError(
+            "value.currency must be a 3-letter ISO code"
+        )
+
+    return {
+        "amount": amount_value,
+        "currency": currency,
+    }
+
+
+def _lead_label_ids(value):
+    if not isinstance(value, list):
+        raise PipedriveError("label_ids must be an array")
+
+    return [
+        _positive_id(item, "label_ids")
+        for item in value
+    ]
+
+
+def _lead_custom_fields(value):
+    if not isinstance(value, dict):
+        raise PipedriveError(
+            "custom_fields must be an object"
+        )
+
+    output = {}
+
+    for key, field_value in value.items():
+        if (
+            not isinstance(key, str)
+            or not re.fullmatch(r"[0-9a-fA-F]{40}", key)
+        ):
+            raise PipedriveError(
+                "custom field keys must be 40-character API keys"
+            )
+
+        output[key] = field_value
+
+    return output
+
+
+def _lead_visible_to(value):
+    text = _clean_text(value, "visible_to", 1)
+
+    if text not in {"1", "3", "5", "7"}:
+        raise PipedriveError(
+            "visible_to must be one of 1, 3, 5, or 7"
+        )
+
+    return text
+
+
+def _lead_boolean(value, field):
+    if not isinstance(value, bool):
+        raise PipedriveError(
+            f"{field} must be a boolean"
+        )
+
+    return value
+
+
+def _linked_record_id(value):
+    if isinstance(value, dict):
+        return value.get("id")
+
+    return value
+
+
+def _lead_write_body(raw, creating):
+    if not isinstance(raw, dict) or not raw:
+        field_name = "inputs" if creating else "changes"
+        raise PipedriveError(
+            f"{field_name} must be a non-empty object"
+        )
+
+    allowed = (
+        _LEAD_CREATE_FIELDS
+        if creating
+        else _LEAD_UPDATE_FIELDS
+    )
+
+    unknown = sorted(set(raw) - allowed)
+
+    if unknown:
+        raise PipedriveError(
+            "unsupported lead fields: " + ", ".join(unknown)
+        )
+
+    body = {}
+
+    if creating:
+        body["title"] = _clean_text(
+            raw.get("title"),
+            "title",
+            255,
+        )
+    elif "title" in raw:
+        body["title"] = _clean_text(
+            raw["title"],
+            "title",
+            255,
+        )
+
+    for field in ("owner_id", "channel"):
+        if field in raw:
+            if raw[field] is None:
+                raise PipedriveError(
+                    f"{field} must be a positive integer"
+                )
+
+            body[field] = _positive_id(
+                raw[field],
+                field,
+            )
+
+    for field in ("person_id", "organization_id"):
+        if field not in raw:
+            continue
+
+        if raw[field] is None:
+            if creating:
+                continue
+            body[field] = None
+        else:
+            body[field] = _positive_id(
+                raw[field],
+                field,
+            )
+
+    if "label_ids" in raw:
+        body["label_ids"] = _lead_label_ids(
+            raw["label_ids"]
+        )
+
+    if "value" in raw:
+        body["value"] = _lead_value(
+            raw["value"],
+            allow_none=not creating,
+        )
+
+    if "expected_close_date" in raw:
+        if raw["expected_close_date"] is None:
+            if creating:
+                raise PipedriveError(
+                    "expected_close_date must be a valid date"
+                )
+            body["expected_close_date"] = None
+        else:
+            body["expected_close_date"] = _date(
+                raw["expected_close_date"],
+                "expected_close_date",
+            )
+
+    if "visible_to" in raw:
+        body["visible_to"] = _lead_visible_to(
+            raw["visible_to"]
+        )
+
+    if "was_seen" in raw:
+        body["was_seen"] = _lead_boolean(
+            raw["was_seen"],
+            "was_seen",
+        )
+
+    if "is_archived" in raw:
+        body["is_archived"] = _lead_boolean(
+            raw["is_archived"],
+            "is_archived",
+        )
+
+    if "origin_id" in raw:
+        body["origin_id"] = _clean_text(
+            raw["origin_id"],
+            "origin_id",
+            255,
+        )
+
+    if "channel_id" in raw:
+        if raw["channel_id"] is None:
+            if not creating:
+                body["channel_id"] = None
+        else:
+            body["channel_id"] = _clean_text(
+                raw["channel_id"],
+                "channel_id",
+                255,
+            )
+
+    if "custom_fields" in raw:
+        body.update(
+            _lead_custom_fields(raw["custom_fields"])
+        )
+
+    if creating and not (
+        body.get("person_id")
+        or body.get("organization_id")
+    ):
+        raise PipedriveError(
+            "create_lead requires person_id or organization_id"
+        )
+
+    if not body:
+        raise PipedriveError(
+            "lead changes contain no effective fields"
+        )
+
+    return body
+
+
+def pipedrive_create_lead(inputs, stamp):
+    body = _lead_write_body(
+        inputs,
+        creating=True,
+    )
+
+    payload, _, attempts = _request(
+        "POST",
+        1,
+        "/leads",
+        body=body,
+    )
+
+    lead = _data(payload)
+
+    if not isinstance(lead, dict):
+        raise PipedriveError(
+            "Pipedrive returned no lead data after creation"
+        )
+
+    lead_id = lead.get("id")
+
+    if not lead_id:
+        raise PipedriveError(
+            "Pipedrive returned no lead ID after creation"
+        )
+
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": "create_lead",
+        "lead_id": lead_id,
+        "lead": dict(lead),
+        "action": "created",
+        "attempts": attempts,
+    }, None
+
+
+def pipedrive_update_lead(inputs, stamp):
+    lead_id = _lead_uuid(
+        inputs.get("lead_id")
+    )
+
+    desired = _lead_write_body(
+        inputs.get("changes"),
+        creating=False,
+    )
+
+    before_payload, _, read_attempts = _request(
+        "GET",
+        1,
+        f"/leads/{lead_id}",
+    )
+
+    before = _data(before_payload)
+
+    if not isinstance(before, dict):
+        raise PipedriveError(
+            "Pipedrive returned no lead data before update"
+        )
+
+    actual = {}
+
+    for key, value in desired.items():
+        current = before.get(key)
+
+        if key in {"person_id", "organization_id"}:
+            current = _linked_record_id(current)
+
+        if current != value:
+            actual[key] = value
+
+    final_person_id = _linked_record_id(
+        actual.get(
+            "person_id",
+            before.get("person_id"),
+        )
+    )
+
+    final_organization_id = _linked_record_id(
+        actual.get(
+            "organization_id",
+            before.get("organization_id"),
+        )
+    )
+
+    if (
+        final_person_id in (None, "")
+        and final_organization_id in (None, "")
+    ):
+        raise PipedriveError(
+            "a lead must remain linked to a person or organization"
+        )
+
+    if not actual:
+        return {
+            "ok": True,
+            "provider": "pipedrive",
+            "operation": "update_lead",
+            "lead_id": lead_id,
+            "action": "unchanged",
+            "deduplicated": True,
+            "changed_fields": [],
+            "attempts": read_attempts,
+        }, None
+
+    payload, _, write_attempts = _request(
+        "PATCH",
+        1,
+        f"/leads/{lead_id}",
+        body=actual,
+    )
+
+    updated = _data(payload)
+
+    if updated is None:
+        updated = {}
+
+    if not isinstance(updated, dict):
+        raise PipedriveError(
+            "Pipedrive returned invalid lead data after update"
+        )
+
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": "update_lead",
+        "lead_id": updated.get("id") or lead_id,
+        "lead": dict(updated),
+        "action": "updated",
+        "deduplicated": False,
+        "changed_fields": sorted(actual),
+        "attempts": read_attempts + write_attempts,
+    }, None
+
+
 def pipedrive_get_deal(inputs, stamp):
     deal_id = _positive_id(inputs.get("deal_id"), "deal_id")
     payload, _, attempts = _request("GET", 2, f"/deals/{deal_id}")

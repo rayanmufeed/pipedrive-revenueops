@@ -404,6 +404,108 @@
       }
     },
     {
+      "id": "pipedrive.create_lead",
+      "title": "Create a governed Pipedrive lead",
+      "provider": "pipedrive",
+      "risk": "medium",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "title": {
+          "type": "string",
+          "required": true
+        },
+        "person_id": {
+          "type": "number",
+          "required": false
+        },
+        "organization_id": {
+          "type": "number",
+          "required": false
+        },
+        "owner_id": {
+          "type": "number",
+          "required": false
+        },
+        "label_ids": {
+          "type": "array",
+          "required": false
+        },
+        "value": {
+          "type": "object",
+          "required": false
+        },
+        "expected_close_date": {
+          "type": "string",
+          "required": false
+        },
+        "visible_to": {
+          "type": "string",
+          "required": false
+        },
+        "was_seen": {
+          "type": "boolean",
+          "required": false
+        },
+        "origin_id": {
+          "type": "string",
+          "required": false
+        },
+        "channel": {
+          "type": "number",
+          "required": false
+        },
+        "channel_id": {
+          "type": "string",
+          "required": false
+        },
+        "custom_fields": {
+          "type": "object",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "lead_id": "string",
+        "lead": "object",
+        "action": "string",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.update_lead",
+      "title": "Update allowlisted Pipedrive lead fields",
+      "provider": "pipedrive",
+      "risk": "high",
+      "mode": "write_requires_approval",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "lead_id": {
+          "type": "string",
+          "required": true
+        },
+        "changes": {
+          "type": "object",
+          "required": true
+        }
+      },
+      "output_schema": {
+        "lead_id": "string",
+        "lead": "object",
+        "action": "string",
+        "deduplicated": "boolean",
+        "changed_fields": "array",
+        "attempts": "number"
+      }
+    },
+    {
       "id": "pipedrive.get_deal",
       "title": "Get a Pipedrive deal",
       "provider": "pipedrive",
