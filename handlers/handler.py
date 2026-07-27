@@ -540,6 +540,55 @@ def pipedrive_list_deals(inputs, stamp):
     }, None
 
 
+
+def pipedrive_list_pipelines(inputs, stamp):
+    params = {
+        "limit": _limit(inputs.get("limit"), default=100, maximum=500),
+        "cursor": inputs.get("cursor"),
+    }
+    payload, _, attempts = _request("GET", 2, "/pipelines", params)
+    pipelines = [
+        dict(item)
+        for item in _items(payload)
+        if isinstance(item, dict)
+    ]
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": "list_pipelines",
+        "count": len(pipelines),
+        "pipelines": pipelines,
+        "next_cursor": _next_cursor(payload),
+        "attempts": attempts,
+    }, None
+
+
+def pipedrive_list_stages(inputs, stamp):
+    params = {
+        "pipeline_id": _positive_id(
+            inputs.get("pipeline_id"),
+            "pipeline_id",
+        ),
+        "limit": _limit(inputs.get("limit"), default=100, maximum=500),
+        "cursor": inputs.get("cursor"),
+    }
+    payload, _, attempts = _request("GET", 2, "/stages", params)
+    stages = [
+        dict(item)
+        for item in _items(payload)
+        if isinstance(item, dict)
+    ]
+    return {
+        "ok": True,
+        "provider": "pipedrive",
+        "operation": "list_stages",
+        "count": len(stages),
+        "stages": stages,
+        "next_cursor": _next_cursor(payload),
+        "attempts": attempts,
+    }, None
+
+
 def pipedrive_get_deal(inputs, stamp):
     deal_id = _positive_id(inputs.get("deal_id"), "deal_id")
     payload, _, attempts = _request("GET", 2, f"/deals/{deal_id}")

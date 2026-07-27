@@ -61,11 +61,11 @@ def http_error(code, payload, headers=None):
 
 
 class ModuleShapeTests(unittest.TestCase):
-    def test_manifest_has_ten_real_commands(self):
+    def test_manifest_has_twelve_real_commands(self):
         manifest = json.loads(MANIFEST_PATH.read_text(encoding="utf-8"))
         commands = manifest["commands"]
-        self.assertEqual(10, len(commands))
-        self.assertEqual(10, len({command["id"] for command in commands}))
+        self.assertEqual(12, len(commands))
+        self.assertEqual(12, len({command["id"] for command in commands}))
         self.assertEqual(
             {"read", "write_requires_approval"},
             {command["mode"] for command in commands},
@@ -132,6 +132,103 @@ class RequestTrustTests(unittest.TestCase):
             with self.assertRaisesRegex(self.module.PipedriveError, "outcome is unknown"):
                 self.module._request("POST", 2, "/deals", body={"title": "X"})
         self.assertEqual(1, opened.call_count)
+
+
+
+
+class PipelineStageDiscoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.module = load_handler()
+
+    def test_list_pipelines_returns_items_and_cursor(self):
+        seen = {}
+
+        def fake_open(request, timeout):
+            seen["method"] = request.get_method()
+            seen["url"] = request.full_url
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": [
+                        {
+                            "id": 1,
+                            "name": "Sales Pipeline",
+                            "active": True,
+                        }
+                    ],
+                    "additional_data": {
+                        "next_cursor": "pipeline-next"
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_list_pipelines(
+                {
+                    "limit": 50,
+                    "cursor": "pipeline-start",
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual("GET", seen["method"])
+        self.assertIn("pipelines", seen["url"])
+        self.assertEqual("list_pipelines", output["operation"])
+        self.assertEqual(1, output["count"])
+        self.assertEqual("Sales Pipeline", output["pipelines"][0]["name"])
+        self.assertEqual("pipeline-next", output["next_cursor"])
+        self.assertEqual(1, output["attempts"])
+
+    def test_list_stages_filters_by_pipeline(self):
+        seen = {}
+
+        def fake_open(request, timeout):
+            seen["method"] = request.get_method()
+            seen["url"] = request.full_url
+            return FakeResponse(
+                {
+                    "success": True,
+                    "data": [
+                        {
+                            "id": 7,
+                            "name": "Qualified",
+                            "pipeline_id": 3,
+                        }
+                    ],
+                    "additional_data": {
+                        "next_cursor": None
+                    },
+                }
+            )
+
+        with mock.patch.object(
+            self.module.urllib.request,
+            "urlopen",
+            fake_open,
+        ):
+            output, receipt = self.module.pipedrive_list_stages(
+                {
+                    "pipeline_id": 3,
+                    "limit": 25,
+                },
+                "stamp",
+            )
+
+        self.assertIsNone(receipt)
+        self.assertEqual("GET", seen["method"])
+        self.assertIn("stages", seen["url"])
+        self.assertIn("pipeline_id=3", seen["url"])
+        self.assertEqual("list_stages", output["operation"])
+        self.assertEqual(1, output["count"])
+        self.assertEqual("Qualified", output["stages"][0]["name"])
+        self.assertEqual(3, output["stages"][0]["pipeline_id"])
+        self.assertIsNone(output["next_cursor"])
+        self.assertEqual(1, output["attempts"])
 
 
 class BusinessSafetyTests(unittest.TestCase):

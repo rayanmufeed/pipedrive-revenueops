@@ -186,6 +186,66 @@
       }
     },
     {
+      "id": "pipedrive.list_pipelines",
+      "title": "List Pipedrive pipelines",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "limit": {
+          "type": "number",
+          "required": false
+        },
+        "cursor": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "count": "number",
+        "pipelines": "array",
+        "next_cursor": "string",
+        "attempts": "number"
+      }
+    },
+    {
+      "id": "pipedrive.list_stages",
+      "title": "List Pipedrive pipeline stages",
+      "provider": "pipedrive",
+      "risk": "low",
+      "mode": "read",
+      "requires": [
+        "PIPEDRIVE_TOKEN"
+      ],
+      "preview": true,
+      "receipt_required": true,
+      "input_schema": {
+        "pipeline_id": {
+          "type": "number",
+          "required": false
+        },
+        "limit": {
+          "type": "number",
+          "required": false
+        },
+        "cursor": {
+          "type": "string",
+          "required": false
+        }
+      },
+      "output_schema": {
+        "count": "number",
+        "stages": "array",
+        "next_cursor": "string",
+        "attempts": "number"
+      }
+    },
+    {
       "id": "pipedrive.get_deal",
       "title": "Get a Pipedrive deal",
       "provider": "pipedrive",
