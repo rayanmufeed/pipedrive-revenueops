@@ -38,3 +38,39 @@ Use a unique suffix such as `RC-20260725-01`.
 - Pipedrive screenshots showing one person, one organization, one deal, one note, and one activity—not duplicates.
 
 Remove the disposable test records after evidence is captured. Deletion is intentionally not included in this module because destructive actions are outside its contest scope.
+
+## Live smoke test — 2026-07-28
+
+Environment:
+
+- RailCall Studio: `station-v0.30`
+- Module: `mufeedcreative/pipedrive-revenueops`
+- Module version: `1.1.0`
+- Module status: `loaded`
+- Registered commands: `21`
+- Rejected modules: `0`
+
+Command tested:
+
+- Command: `pipedrive.list_pipelines`
+- Inputs: `{"limit":5}`
+- Mode: read-only
+- Provider: Pipedrive
+
+Observed result:
+
+- `ok=true`
+- `operation=list_pipelines`
+- `count=1`
+- Pipeline returned: `Sales pipeline` (`id=2`)
+- `attempts=1`
+- `next_cursor=null`
+- No Pipedrive records were created, updated, or deleted.
+
+Signed receipt:
+
+`cmd/cmd_20260728T135236Z_pipedrive_list_pipelines_243a1094_executed_0001.json`
+
+Independent receipt verification result: `PASS`.
+
+This confirms the installed v1.1.0 module can complete the Studio-side Airlock preview, approval, execution, signed-receipt, and independent-verification path against the live Pipedrive API.
